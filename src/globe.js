@@ -90,11 +90,26 @@ const atmosphereFragment = /* glsl */ `
   }
 `;
 
-function loadTexture(loader, url, renderer) {
+export function loadTexture(loader, url, renderer) {
   return loader.loadAsync(url).then((texture) => {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
     return texture;
+  });
+}
+
+// The day/night material. `sunDirection` is a shared uniform object so the
+// globe and all detail tiles follow the sun together.
+export function createEarthMaterial(sunDirection, options = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      dayMap: { value: options.dayMap ?? null },
+      nightMap: { value: options.nightMap ?? null },
+      sunDirection,
+    },
+    vertexShader: earthVertex,
+    fragmentShader: earthFragment,
+    ...options.materialParams,
   });
 }
 
@@ -104,27 +119,18 @@ export function createGlobe(renderer) {
   const group = new THREE.Group();
   const base = import.meta.env.BASE_URL;
 
-  const uniforms = {
-    dayMap: { value: null },
-    nightMap: { value: null },
-    sunDirection: { value: new THREE.Vector3(1, 0, 0) },
-  };
+  const sunDirection = { value: new THREE.Vector3(1, 0, 0) };
+  const material = createEarthMaterial(sunDirection);
+  const uniforms = material.uniforms;
 
-  const earth = new THREE.Mesh(
-    new THREE.SphereGeometry(1, SEGMENTS, SEGMENTS),
-    new THREE.ShaderMaterial({
-      uniforms,
-      vertexShader: earthVertex,
-      fragmentShader: earthFragment,
-    }),
-  );
+  const earth = new THREE.Mesh(new THREE.SphereGeometry(1, SEGMENTS, SEGMENTS), material);
   earth.visible = false;
   group.add(earth);
 
   const atmosphere = new THREE.Mesh(
     new THREE.SphereGeometry(1.045, SEGMENTS, SEGMENTS),
     new THREE.ShaderMaterial({
-      uniforms: { sunDirection: uniforms.sunDirection },
+      uniforms: { sunDirection },
       vertexShader: atmosphereVertex,
       fragmentShader: atmosphereFragment,
       side: THREE.BackSide,
@@ -163,6 +169,7 @@ export function createGlobe(renderer) {
     group,
     earth,
     ready,
+    sunDirection,
     setSunDirection(direction) {
       uniforms.sunDirection.value.copy(direction).normalize();
     },

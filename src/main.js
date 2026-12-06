@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createGlobe } from './globe.js';
+import { createDetailLayer } from './detail.js';
 import { createStars, createSunMarker } from './sky.js';
 import { latLonToVector3, subsolarPoint } from './geo.js';
 import './style.css';
 
-const MIN_DISTANCE = 1.25; // ~city level with 8K textures
+// Closest zoom: ~1.5 km per screen pixel, about the resolution of the
+// detail tiles (1.85 km per texel), so the imagery stays crisp.
+const MIN_DISTANCE = 1.33;
 const MAX_DISTANCE = 6;
 const START_VIEW = { lat: 47, lon: 10, distance: 3.2 }; // Europe
 
@@ -25,7 +28,14 @@ const camera = new THREE.PerspectiveCamera(
   0.01,
   200,
 );
-latLonToVector3(START_VIEW.lat, START_VIEW.lon, START_VIEW.distance, camera.position);
+// Test parameters: `?view=lat,lon,distance` sets the start view, `?nodetail`
+// turns off the high-res tiles.
+const params = new URLSearchParams(location.search);
+const [viewLat, viewLon, viewDistance] = (params.get('view') ?? '').split(',').map(Number);
+const startView = Number.isFinite(viewDistance)
+  ? { lat: viewLat, lon: viewLon, distance: viewDistance }
+  : START_VIEW;
+latLonToVector3(startView.lat, startView.lon, startView.distance, camera.position);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enablePan = false;
@@ -45,13 +55,16 @@ adaptControlsToAltitude();
 
 const globe = createGlobe(renderer);
 scene.add(globe.group);
+
+const detail = createDetailLayer(renderer, globe.sunDirection);
+if (!params.has('nodetail')) scene.add(detail.group);
 scene.add(createStars());
 
 const sunMarker = createSunMarker();
 scene.add(sunMarker);
 
 // `?time=2026-06-21T12:00Z` freezes the clock, for checking the day/night look.
-const fixedTime = new URLSearchParams(location.search).get('time');
+const fixedTime = params.get('time');
 
 const sunDirection = new THREE.Vector3();
 function updateSun() {
@@ -88,5 +101,6 @@ window.addEventListener('resize', () => {
 renderer.setAnimationLoop(() => {
   controls.update();
   updateSunMarkerVisibility();
+  detail.update(camera);
   renderer.render(scene, camera);
 });
