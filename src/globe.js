@@ -52,8 +52,8 @@ const earthFragment = /* glsl */ `
 
     // Thin atmospheric rim on the lit side.
     vec3 viewDir = normalize(cameraPosition - vPositionWorld);
-    float rim = pow(1.0 - max(dot(viewDir, normal), 0.0), 3.0);
-    color += vec3(0.35, 0.6, 1.0) * rim * 0.6 * smoothstep(-0.2, 0.4, sunCos);
+    float rim = pow(1.0 - max(dot(viewDir, normal), 0.0), 5.0);
+    color += vec3(0.35, 0.6, 1.0) * rim * 0.18 * smoothstep(-0.2, 0.4, sunCos);
 
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
@@ -84,7 +84,7 @@ const atmosphereFragment = /* glsl */ `
     // globe and fades out towards space.
     float intensity = pow(clamp(-vNormalView.z * 3.4, 0.0, 1.0), 1.5);
     float lit = smoothstep(-0.35, 0.35, dot(normalize(vNormalWorld), sunDirection));
-    vec3 glow = vec3(0.35, 0.65, 1.0) * intensity * mix(0.12, 1.3, lit);
+    vec3 glow = vec3(0.35, 0.65, 1.0) * intensity * mix(0.08, 0.5, lit);
     gl_FragColor = vec4(glow, 1.0);
     #include <colorspace_fragment>
   }
