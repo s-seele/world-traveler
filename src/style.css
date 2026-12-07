@@ -461,3 +461,45 @@ h3 {
 [hidden] {
   display: none !important;
 }
+
+/* Deleting */
+
+.danger {
+  padding: 7px 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #c8372d;
+  color: #fff;
+  font-weight: 600;
+}
+
+.danger:hover {
+  filter: brightness(1.1);
+}
+
+.danger-link {
+  margin-right: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--error);
+}
+
+.danger-link:hover {
+  text-decoration: underline;
+}
+
+.confirm {
+  width: 340px;
+  padding: 20px;
+  color: var(--text);
+}
+
+.confirm::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.confirm p {
+  margin: 10px 0 0;
+  line-height: 1.5;
+}

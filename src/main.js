@@ -5,10 +5,11 @@ import { createDetailLayer } from './detail.js';
 import { createStars, createSunMarker } from './sky.js';
 import { latLonToVector3, subsolarPoint, vector3ToLatLon } from './geo.js';
 import { createFlight, viewOf } from './flight.js';
-import { createMarkers } from './markers.js';
+import { createPins, CLUSTER_MIN_DISTANCE } from './pins.js';
+import { createYarn } from './yarn.js';
 import { openDatabase, memoryDatabase } from './db.js';
 import { createJournal, demoData } from './journal.js';
-import { createPanel } from './ui/panel.js';
+import { createPanel, showSaveError } from './ui/panel.js';
 import { createPinForm } from './ui/pin-form.js';
 import { createPlaceSearch } from './ui/search.js';
 import './style.css';
@@ -109,8 +110,13 @@ window.addEventListener('resize', () => {
 // --- Travel journal ---
 
 const flight = createFlight(camera, controls);
-const markers = createMarkers();
-scene.add(markers.group);
+const yarn = createYarn();
+scene.add(yarn.group);
+const pins = createPins(camera);
+pins.setSunDirection(sunDirection);
+scene.add(pins.group);
+
+let selectedPin = () => null; // the pin whose card is open
 
 startJournal().catch((error) => {
   console.error(error);
@@ -121,26 +127,37 @@ async function startJournal() {
   const db = params.has('demo') ? memoryDatabase(demoData()) : await openDatabase();
   const journal = await createJournal(db);
 
-  const showPins = () =>
-    markers.setPins(journal.pins().map((pin) => ({ ...pin, color: journal.trip(pin.tripId).color })));
-  journal.onChange(showPins);
-  showPins();
+  // Draws pins and yarn. `moved` ({ id, lat, lon }) shows a pin that is
+  // being dragged at its new place before it is saved.
+  function draw(moved = null) {
+    const place = (pin) => (moved && pin.id === moved.id ? { ...pin, ...moved } : pin);
+    const trips = journal.trips();
+    pins.setPins(trips.flatMap((trip) =>
+      journal.pinsOf(trip.id).map((pin) => ({ ...place(pin), color: trip.color }))));
+    yarn.setTrips(trips.map((trip) => ({ color: trip.color, stops: journal.pinsOf(trip.id).map(place) })));
+  }
+  journal.onChange(() => draw());
+  draw();
 
   const panel = createPanel({
     journal,
     showTrip(trip) {
-      const pins = journal.pinsOf(trip.id);
-      if (pins.length === 0) return;
-      const view = viewOf(pins);
+      const tripPins = journal.pinsOf(trip.id);
+      if (tripPins.length === 0) return;
+      const view = viewOf(tripPins);
       flight.flyTo(view.lat, view.lon, view.distance);
     },
-    showPin: (pin) => flight.flyTo(pin.lat, pin.lon, 1.5),
+    showPin(pin) {
+      flight.flyTo(pin.lat, pin.lon, Math.min(camera.position.length(), 1.5));
+      pinForm.edit(pin);
+    },
   });
 
   const pinForm = createPinForm({
     journal,
-    onPlaceChange: (place) => markers.setPending(place),
-    onSaved: (pin) => panel.openTrip(pin.tripId),
+    onPlaceChange: (place) => pins.setPending(place),
+    // Show the entry, but stay where the user is looking.
+    onSaved: (pin) => panel.openTrip(pin.tripId, { fly: false }),
   });
 
   const search = createPlaceSearch({
@@ -153,12 +170,38 @@ async function startJournal() {
   });
 
   document.getElementById('ui').append(panel.el, search.el, pinForm.el);
-  onGlobeClick((place) => pinForm.open(place));
+
+  handleGlobeInput({
+    clickGlobe(place) {
+      // A click beside the pin being edited only closes its card.
+      if (pinForm.editing()) pinForm.close();
+      else pinForm.open(place);
+    },
+    clickPin(id) {
+      const pin = journal.pin(id);
+      pinForm.edit(pin);
+      panel.openTrip(pin.tripId, { fly: false });
+    },
+    clickBadge(members) {
+      const view = viewOf(members);
+      // Close enough that pins no longer merge, so one click separates them.
+      flight.flyTo(view.lat, view.lon, Math.min(view.distance, CLUSTER_MIN_DISTANCE - 0.05));
+    },
+    dragPin: (id, place) => draw({ id, ...place }),
+    dropPin(id, place) {
+      journal.savePin({ id, ...place }).catch((error) => {
+        draw();
+        showSaveError(error);
+      });
+    },
+  });
+  selectedPin = pinForm.editing;
 }
 
-// Calls `handler({ lat, lon })` when the globe is clicked, but not at the end
-// of a drag.
-function onGlobeClick(handler) {
+// Clicks and drags on the globe: a click on empty ground places a pin, a click
+// on a pin or badge selects it, and dragging a pin moves it. Dragging
+// anywhere else turns the globe.
+function handleGlobeInput(handlers) {
   const canvas = renderer.domElement;
   const raycaster = new THREE.Raycaster();
   const sphere = new THREE.Sphere(new THREE.Vector3(), 1);
@@ -166,22 +209,70 @@ function onGlobeClick(handler) {
   const hit = new THREE.Vector3();
   let down = null;
 
-  canvas.addEventListener('pointerdown', (event) => {
-    down = event.button === 0 ? { x: event.clientX, y: event.clientY, time: performance.now() } : null;
+  function globePoint(event, offset = { x: 0, y: 0 }) {
+    pointer.set(
+      ((event.clientX + offset.x) / window.innerWidth) * 2 - 1,
+      -((event.clientY + offset.y) / window.innerHeight) * 2 + 1,
+    );
+    raycaster.setFromCamera(pointer, camera);
+    return raycaster.ray.intersectSphere(sphere, hit) ? vector3ToLatLon(hit) : null;
+  }
+
+  // Runs before OrbitControls (capture phase on the parent), so grabbing a
+  // pin doesn't also turn the globe.
+  container.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return (down = null);
+    const target = pins.pick(event.clientX, event.clientY);
+    down = { x: event.clientX, y: event.clientY, time: performance.now(), target, dragging: false };
+    // Where the needle tip is relative to the pointer, so the pin doesn't
+    // jump when grabbed by its head.
+    if (target?.pin) down.tip = { x: target.pin.screen.x - event.clientX, y: target.pin.screen.y - event.clientY };
+    if (target?.pin) {
+      controls.enabled = false;
+      canvas.setPointerCapture(event.pointerId);
+    }
+  }, { capture: true });
+
+  canvas.addEventListener('pointermove', (event) => {
+    if (!down) {
+      const target = pins.pick(event.clientX, event.clientY);
+      canvas.style.cursor = target ? 'pointer' : '';
+      return;
+    }
+    const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
+    if (down.target?.pin && (down.dragging || moved > 4)) {
+      down.dragging = true;
+      canvas.style.cursor = 'grabbing';
+      const place = globePoint(event, down.tip);
+      if (place) {
+        down.place = place;
+        handlers.dragPin(down.target.pin.id, place);
+      }
+    }
   });
-  canvas.addEventListener('pointerup', (event) => {
+
+  function end(event) {
     if (!down) return;
+    const { target, dragging, place } = down;
     const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
     const quick = performance.now() - down.time < 600;
     down = null;
+    controls.enabled = true;
+    canvas.style.cursor = '';
+    if (event.type === 'pointercancel') return;
+
+    if (target?.pin) {
+      if (dragging && place) handlers.dropPin(target.pin.id, place);
+      else if (!dragging) handlers.clickPin(target.pin.id);
+      return;
+    }
     if (moved > 5 || !quick) return;
-    pointer.set(
-      (event.clientX / window.innerWidth) * 2 - 1,
-      -(event.clientY / window.innerHeight) * 2 + 1,
-    );
-    raycaster.setFromCamera(pointer, camera);
-    if (raycaster.ray.intersectSphere(sphere, hit)) handler(vector3ToLatLon(hit));
-  });
+    if (target?.badge) return handlers.clickBadge(target.badge);
+    const point = globePoint(event);
+    if (point) handlers.clickGlobe(point);
+  }
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
 }
 
 renderer.setAnimationLoop(() => {
@@ -189,5 +280,8 @@ renderer.setAnimationLoop(() => {
   controls.update();
   updateSunMarkerVisibility();
   detail.update(camera);
+  pins.setSelected(selectedPin());
+  pins.update();
+  yarn.update(camera);
   renderer.render(scene, camera);
 });

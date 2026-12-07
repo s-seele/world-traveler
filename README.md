@@ -28,11 +28,11 @@ On Windows: open the link in Edge or Chrome and choose **App installieren** in t
   - A new trip starts on the pin's date, or in the current year if the pin has none. Its title and color can be set in the same form; the journal text is written afterwards in the trip's entry.
   - Place search runs when Enter is pressed, not while typing (Nominatim's usage policy forbids search-as-you-type).
 - **Dates are typed, not picked:** "12.5.2026", "5.2026", "Mai 2026" or "2026". Loose dates are easier to type than to choose from a calendar widget.
-- **Yarn:** the stops of a trip are joined in date order by a slightly sagging, twisted thread. It's always visible.
+- **Yarn:** the stops of a trip are joined in date order (undated stops last) by a slightly sagging, twisted thread. It's always visible. It bows a little to the south, like a thread hanging on a wall map.
 - **Color per trip:** a trip's pins and yarn share one color, red by default and changeable in the trip's settings.
-- **Pins** are classic pushpin sprites that face the camera, slightly highlighted on the night side. Nearby pins merge into a count badge when zoomed out.
+- **Pins** are classic pushpin sprites that face the camera, slightly highlighted on the night side. Nearby pins merge into a count badge when zoomed out; clicking a badge zooms in until they separate. Close up they never merge, so every pin stays reachable.
 - **"Meine Reisen" panel:** collapsible, grouped by year, newest first, with a search box. Clicking a trip flies the globe there and opens the entry.
-- **Editing:** trips and pins can be edited and deleted (with confirmation); pins can be dragged to correct their position.
+- **Editing:** trips and pins can be edited and deleted (with confirmation); pins can be dragged to correct their position. Clicking a pin opens its card; dragging keeps the place name. Deleting a trip deletes its pins; deleting a trip's last pin keeps the trip and its journal text.
 - **Globe:** NASA Blue Marble (day) and Black Marble (night) imagery at 8K, city-level zoom, live sunrise/sunset line with a soft twilight band, city lights fading in at dusk, an atmosphere glow and a sun marker. Opens centered on Europe; drag to spin, scroll to zoom.
 - **Backup:** "Sichern" downloads one file and "Wiederherstellen" loads it back. A reminder appears after every 10 changes.
 - **Interface language:** German.

@@ -27,9 +27,13 @@ export async function createJournal(db) {
   const pins = new Map((await db.getAll('pins')).map((p) => [p.id, p]));
   const listeners = new Set();
 
-  async function write(records) {
-    await db.put(records);
-    for (const { store, value } of records) (store === 'trips' ? trips : pins).set(value.id, value);
+  async function apply(changes) {
+    await db.apply(changes);
+    for (const c of changes) {
+      const map = c.store === 'trips' ? trips : pins;
+      if ('delete' in c) map.delete(c.delete);
+      else map.set(c.value.id, c.value);
+    }
     for (const listener of listeners) listener();
   }
 
@@ -44,27 +48,37 @@ export async function createJournal(db) {
     trips: () => [...trips.values()].sort(byNewest),
     trip: (id) => trips.get(id),
     pins: () => [...pins.values()],
+    pin: (id) => pins.get(id),
     pinsOf: (tripId) => [...pins.values()].filter((p) => p.tripId === tripId).sort(byStopOrder),
 
-    // Saves a pin. With `newTrip`, the trip is created in the same step and
-    // the pin is added to it.
+    // Saves a new or changed pin. With `newTrip`, the trip is created in the
+    // same step and the pin is added to it.
     async savePin(pin, newTrip = null) {
       const records = [];
-      let tripId = pin.tripId;
+      let tripId = pin.tripId ?? pins.get(pin.id)?.tripId;
       if (newTrip) {
         const trip = stamp({ end: '', text: '', color: DEFAULT_COLOR, ...newTrip });
         records.push({ store: 'trips', value: trip });
         tripId = trip.id;
       }
-      const saved = stamp({ date: '', note: '', ...pin, tripId });
+      const saved = stamp({ date: '', note: '', ...pins.get(pin.id), ...pin, tripId });
       records.push({ store: 'pins', value: saved });
-      await write(records);
+      await apply(records);
       return saved;
     },
 
+    deletePin: (id) => apply([{ store: 'pins', delete: id }]),
+
+    // Deletes a trip together with all its pins.
+    deleteTrip: (id) =>
+      apply([
+        ...journal.pinsOf(id).map((pin) => ({ store: 'pins', delete: pin.id })),
+        { store: 'trips', delete: id },
+      ]),
+
     async saveTrip(trip) {
       const saved = stamp({ ...trips.get(trip.id), ...trip });
-      await write([{ store: 'trips', value: saved }]);
+      await apply([{ store: 'trips', value: saved }]);
       return saved;
     },
 

@@ -29,11 +29,16 @@ export async function openDatabase() {
   return {
     getAll: (store) => request(db.transaction(store).objectStore(store).getAll()),
 
-    // Writes several records, possibly to several stores, in one transaction.
-    put(records) {
-      const stores = [...new Set(records.map((r) => r.store))];
+    // Applies several changes, possibly to several stores, in one
+    // transaction: { store, value } writes a record, { store, delete: id }
+    // removes one.
+    apply(changes) {
+      const stores = [...new Set(changes.map((c) => c.store))];
       const tx = db.transaction(stores, 'readwrite');
-      for (const { store, value } of records) tx.objectStore(store).put(value);
+      for (const c of changes) {
+        if ('delete' in c) tx.objectStore(c.store).delete(c.delete);
+        else tx.objectStore(c.store).put(c.value);
+      }
       return new Promise((resolve, reject) => {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
@@ -52,8 +57,11 @@ export function memoryDatabase(initial = {}) {
   }
   return {
     getAll: async (store) => [...data[store].values()].map((v) => structuredClone(v)),
-    async put(records) {
-      for (const { store, value } of records) data[store].set(value.id, structuredClone(value));
+    async apply(changes) {
+      for (const c of changes) {
+        if ('delete' in c) data[c.store].delete(c.delete);
+        else data[c.store].set(c.value.id, structuredClone(c.value));
+      }
     },
   };
 }

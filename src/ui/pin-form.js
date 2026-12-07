@@ -1,16 +1,18 @@
 import { h, field, colorPicker, DATE_HINT, DATE_ERROR } from './dom.js';
 import { showSaveError } from './panel.js';
+import { confirmDialog } from './confirm.js';
 import { DEFAULT_COLOR, TRIP_COLORS } from '../journal.js';
-import { parseLooseDate, formatDateRange, yearOf } from '../dates.js';
+import { parseLooseDate, formatDateRange, editableLooseDate, yearOf } from '../dates.js';
 import { placeName } from '../places.js';
 
 const NEW_TRIP = '';
 
-// The card for a new pin: place, date, note and the trip it belongs to,
-// "Neue Reise" by default.
+// The pin card: place, date, note and the trip it belongs to. For a new pin
+// the trip is "Neue Reise" by default; an existing pin can also be deleted.
 export function createPinForm({ journal, onPlaceChange, onSaved }) {
   const el = h('div', { class: 'pin-form card', hidden: true });
   let place = null;
+  let editing = null; // id of the pin being edited, or null for a new pin
   let lookup = 0; // ignores answers to older lookups
   let nameTouched = false;
   let titleTouched = false;
@@ -30,13 +32,17 @@ export function createPinForm({ journal, onPlaceChange, onSaved }) {
   const newTripFields = h('div', { class: 'new-trip' },
     title.el,
     h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Farbe'), color.el));
+  const heading = h('h2');
   const coordinates = h('div', { class: 'muted coordinates' });
+  const moveHint = h('p', { class: 'field-hint' }, 'Zum Verschieben die Stecknadel auf dem Globus ziehen.');
+  const deleteButton = h('button', { type: 'button', class: 'danger-link', onclick: remove }, 'Löschen');
 
   const form = h('form', { onsubmit: save, novalidate: true },
-    h('h2', {}, 'Neue Stecknadel'),
+    heading,
     coordinates,
-    name.el, date.el, note.el, trip.el, newTripFields,
+    name.el, date.el, note.el, trip.el, newTripFields, moveHint,
     h('div', { class: 'actions' },
+      deleteButton,
       h('button', { type: 'button', class: 'secondary', onclick: close }, 'Abbrechen'),
       h('button', { type: 'submit', class: 'primary' }, 'Speichern')));
   el.append(form);
@@ -56,6 +62,7 @@ export function createPinForm({ journal, onPlaceChange, onSaved }) {
 
   function updateTripFields() {
     newTripFields.hidden = trip.input.value !== NEW_TRIP;
+    suggestTitle();
   }
 
   function fillTrips() {
@@ -65,23 +72,30 @@ export function createPinForm({ journal, onPlaceChange, onSaved }) {
     );
   }
 
-  // Shows the form for `next` ({ lat, lon, name? }). Without a name, the
-  // place is looked up. Called again while open, it moves the pin and
-  // keeps what was typed.
+  function reset(mode) {
+    nameTouched = titleTouched = false;
+    for (const f of [name, date, note, title, trip]) f.setError('');
+    form.reset();
+    fillTrips();
+    color.set(DEFAULT_COLOR);
+    heading.textContent = mode === 'edit' ? 'Stecknadel bearbeiten' : 'Neue Stecknadel';
+    deleteButton.hidden = moveHint.hidden = mode !== 'edit';
+    el.hidden = false;
+  }
+
+  // Shows the card for a new pin at `next` ({ lat, lon, name? }). Without a
+  // name, the place is looked up. Called again while open, it moves the
+  // pin and keeps what was typed.
   function open(next) {
-    const wasOpen = !el.hidden;
+    const wasOpen = !el.hidden && !editing;
+    if (editing) close();
     place = { lat: next.lat, lon: next.lon };
     coordinates.textContent = formatCoordinates(place);
     onPlaceChange(place);
 
     if (!wasOpen) {
-      nameTouched = titleTouched = false;
-      for (const f of [name, date, note, title, trip]) f.setError('');
-      form.reset();
-      fillTrips();
-      color.set(DEFAULT_COLOR);
+      reset('new');
       updateTripFields();
-      el.hidden = false;
     }
 
     const id = ++lookup;
@@ -101,6 +115,39 @@ export function createPinForm({ journal, onPlaceChange, onSaved }) {
     name.input.focus();
   }
 
+  // Shows the card for an existing pin.
+  function edit(pin) {
+    if (!el.hidden) close();
+    editing = pin.id;
+    reset('edit');
+    coordinates.textContent = formatCoordinates(pin);
+    name.input.value = pin.name;
+    date.input.value = editableLooseDate(pin.date);
+    note.input.value = pin.note;
+    trip.input.value = pin.tripId;
+    updateTripFields();
+    name.input.focus();
+  }
+
+  // Keeps the card in step when the pin is dragged or deleted elsewhere.
+  journal.onChange(() => {
+    if (!editing) return;
+    const pin = journal.pin(editing);
+    if (pin) coordinates.textContent = formatCoordinates(pin);
+    else close();
+  });
+
+  async function remove() {
+    const pin = journal.pin(editing);
+    const ok = await confirmDialog(
+      'Stecknadel löschen?',
+      `„${pin.name}“ wird aus der Reise „${journal.trip(pin.tripId).title}“ entfernt.`,
+      'Löschen',
+    );
+    if (!ok || !journal.pin(pin.id)) return;
+    journal.deletePin(pin.id).then(close).catch(showSaveError);
+  }
+
   function setName(value) {
     name.input.value = value;
     name.input.placeholder = 'Ortsname eingeben';
@@ -111,6 +158,7 @@ export function createPinForm({ journal, onPlaceChange, onSaved }) {
     lookup++;
     el.hidden = true;
     place = null;
+    editing = null;
     onPlaceChange(null);
   }
 
@@ -128,7 +176,9 @@ export function createPinForm({ journal, onPlaceChange, onSaved }) {
     title.setError(isNewTrip && !tripTitle ? 'Bitte einen Titel eingeben.' : '');
     if (!values.name || values.date === null || (isNewTrip && !tripTitle)) return;
 
-    const pin = { ...values, lat: place.lat, lon: place.lon, tripId: trip.input.value || undefined };
+    const pin = editing
+      ? { ...values, id: editing, tripId: trip.input.value || undefined }
+      : { ...values, lat: place.lat, lon: place.lon, tripId: trip.input.value || undefined };
     const newTrip = isNewTrip
       ? { title: tripTitle, start: values.date || String(pinYear()), color: color.value }
       : null;
@@ -137,7 +187,7 @@ export function createPinForm({ journal, onPlaceChange, onSaved }) {
       .catch(showSaveError);
   }
 
-  return { el, open, close, isOpen: () => !el.hidden };
+  return { el, open, edit, close, editing: () => editing, isOpen: () => !el.hidden };
 }
 
 function formatCoordinates({ lat, lon }) {

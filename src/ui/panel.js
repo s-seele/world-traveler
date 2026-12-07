@@ -1,4 +1,5 @@
 import { h, field, colorPicker, DATE_HINT, DATE_ERROR } from './dom.js';
+import { confirmDialog } from './confirm.js';
 import { TRIP_COLORS } from '../journal.js';
 import {
   parseLooseDate, formatLooseDate, formatDateRange, editableLooseDate,
@@ -137,17 +138,31 @@ export function createPanel({ journal, showTrip, showPin }) {
       h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Farbe'), color.el),
       text.el,
       h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'danger-link', onclick: () => removeTrip(trip) }, 'Reise löschen'),
         h('button', { type: 'button', class: 'secondary', onclick: () => { view = { name: 'trip', id: trip.id }; render(); } }, 'Abbrechen'),
         h('button', { type: 'submit', class: 'primary' }, 'Speichern')));
     body.replaceChildren(form);
     title.input.focus();
   }
 
-  function openTrip(id) {
+  async function removeTrip(trip) {
+    const stops = journal.pinsOf(trip.id).length;
+    const ok = await confirmDialog(
+      'Reise löschen?',
+      `„${trip.title}“ wird ${stops === 0 ? 'mit' : stops === 1 ? 'mit ihrem Ort und' : `mit allen ${stops} Orten und`} dem Tagebuch gelöscht. Das lässt sich nicht rückgängig machen.`,
+      'Reise löschen',
+    );
+    if (!ok) return;
+    view = { name: 'list' };
+    journal.deleteTrip(trip.id).catch(showSaveError);
+  }
+
+  // Opens a trip's entry and, unless `fly` is false, flies to its pins.
+  function openTrip(id, { fly = true } = {}) {
     view = { name: 'trip', id };
     setCollapsed(false);
     render();
-    showTrip(journal.trip(id));
+    if (fly) showTrip(journal.trip(id));
   }
 
   // Keep an open trip form as it is; it re-renders when it closes.

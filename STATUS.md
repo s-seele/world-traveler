@@ -18,16 +18,14 @@ Live: https://s-seele.github.io/world-traveler/
 - "Meine Reisen" panel: collapsible, grouped by year, newest first, with search over titles, journal text, places and notes. Clicking a trip flies there and opens its entry; clicking a stop flies to it. The trip form edits title, dates, color and journal text.
 - Click on the globe → "Neue Stecknadel" card with the place name from Nominatim; trip picker with "Neue Reise" (titled "<Ort> <Jahr>") as default. Clicking elsewhere moves the pending pin.
 - Place search at the top (on Enter), flies to the result and opens the pin card. Nominatim requests are queued to ≥1.1 s apart, `accept-language=de`.
-- Pins show as plain colored dots for now (`src/markers.js`), a stand-in for milestone 3's pushpins.
 - `?demo` loads example trips in memory only, for screenshots.
 
-## Next
+**Milestone 3: pins and yarn on the globe** ✅ (not yet on a real Mac)
+- Pushpin sprites (`src/pins.js`), constant size on screen, with a soft halo on the night side. When zoomed out (camera distance ≥ 1.6), overlapping pins merge into count badges; clicking one zooms in until they separate.
+- Yarn (`src/yarn.js`): fat lines in screen pixels, a dark strand under a dashed light one for the twist, bowing slightly south.
+- Click a pin (or a stop in the entry) to edit it; drag a pin to move it. Delete pins and trips with a confirmation dialog.
 
-**Milestone 3: pins and yarn on the globe**
-- Pushpin sprites facing the camera, highlighted on the night side, merged into count badges when crowded.
-- Yarn between a trip's stops in date order: a slightly sagging, twisted thread in the trip color.
-- Dragging pins to correct their position; edit and delete pins and trips with confirmation (M2 has no delete and no pin editing yet).
-- Replace the stand-in dots in `src/markers.js`.
+## Next
 
 **Milestone 4: data safety and installing**
 - "Sichern"/"Wiederherstellen" as one file, with a reminder after every 10 changes.
