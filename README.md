@@ -25,6 +25,9 @@ On Windows: open the link in Edge or Chrome and choose **App installieren** in t
   - Pin (stop): place name, coordinates, optional date, one-line note. Every pin belongs to exactly one trip.
   - A city break is a trip with one pin; a road trip is one trip with several pins.
 - **Adding a pin:** click the globe (the place name is filled in automatically) or search by name (the globe flies there). Then choose "Neue Reise" (default, named "<Ort> <Jahr>") or an existing trip.
+  - A new trip starts on the pin's date, or in the current year if the pin has none. Its title and color can be set in the same form; the journal text is written afterwards in the trip's entry.
+  - Place search runs when Enter is pressed, not while typing (Nominatim's usage policy forbids search-as-you-type).
+- **Dates are typed, not picked:** "12.5.2026", "5.2026", "Mai 2026" or "2026". Loose dates are easier to type than to choose from a calendar widget.
 - **Yarn:** the stops of a trip are joined in date order by a slightly sagging, twisted thread. It's always visible.
 - **Color per trip:** a trip's pins and yarn share one color, red by default and changeable in the trip's settings.
 - **Pins** are classic pushpin sprites that face the camera, slightly highlighted on the night side. Nearby pins merge into a count badge when zoomed out.

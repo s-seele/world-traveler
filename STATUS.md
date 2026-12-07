@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-06_
+_Last updated: 2026-12-07_
 
 Live: https://s-seele.github.io/world-traveler/
 
@@ -13,18 +13,21 @@ Live: https://s-seele.github.io/world-traveler/
 - GitHub Pages deploy on every push to `main`.
 - Tooling: `tools/prepare_imagery.py` (imagery pipeline), `tools/screenshot.sh` (visual checks).
 
-## Next
+**Milestone 2: trips and pins (data and UI)** ✅ (not yet on a real Mac)
+- IndexedDB store for trips and pins (`src/db.js`, `src/journal.js`), with per-trip color (default red).
+- "Meine Reisen" panel: collapsible, grouped by year, newest first, with search over titles, journal text, places and notes. Clicking a trip flies there and opens its entry; clicking a stop flies to it. The trip form edits title, dates, color and journal text.
+- Click on the globe → "Neue Stecknadel" card with the place name from Nominatim; trip picker with "Neue Reise" (titled "<Ort> <Jahr>") as default. Clicking elsewhere moves the pending pin.
+- Place search at the top (on Enter), flies to the result and opens the pin card. Nominatim requests are queued to ≥1.1 s apart, `accept-language=de`.
+- Pins show as plain colored dots for now (`src/markers.js`), a stand-in for milestone 3's pushpins.
+- `?demo` loads example trips in memory only, for screenshots.
 
-**Milestone 2: trips and pins (data and UI)**
-- IndexedDB store for trips and pins, as modelled in `README.md` → Design, including a per-trip color (default red).
-- "Meine Reisen" side panel: grouped by year, newest first, with search; clicking flies to the trip.
-- Trip form (title, loose dates, journal text, color) and pin form (place, optional date, note, trip picker with "Neue Reise" as default).
-- Click on the globe to place a pin, with the place name looked up via Nominatim. Place search flies the globe to the result. Follow Nominatim's usage policy (at most 1 request/s, identifying referer, `accept-language=de`).
+## Next
 
 **Milestone 3: pins and yarn on the globe**
 - Pushpin sprites facing the camera, highlighted on the night side, merged into count badges when crowded.
 - Yarn between a trip's stops in date order: a slightly sagging, twisted thread in the trip color.
-- Dragging pins to correct their position; edit and delete with confirmation.
+- Dragging pins to correct their position; edit and delete pins and trips with confirmation (M2 has no delete and no pin editing yet).
+- Replace the stand-in dots in `src/markers.js`.
 
 **Milestone 4: data safety and installing**
 - "Sichern"/"Wiederherstellen" as one file, with a reminder after every 10 changes.

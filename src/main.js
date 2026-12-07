@@ -3,7 +3,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createGlobe } from './globe.js';
 import { createDetailLayer } from './detail.js';
 import { createStars, createSunMarker } from './sky.js';
-import { latLonToVector3, subsolarPoint } from './geo.js';
+import { latLonToVector3, subsolarPoint, vector3ToLatLon } from './geo.js';
+import { createFlight, viewOf } from './flight.js';
+import { createMarkers } from './markers.js';
+import { openDatabase, memoryDatabase } from './db.js';
+import { createJournal, demoData } from './journal.js';
+import { createPanel } from './ui/panel.js';
+import { createPinForm } from './ui/pin-form.js';
+import { createPlaceSearch } from './ui/search.js';
 import './style.css';
 
 // Closest zoom: ~1.5 km per screen pixel, about the resolution of the
@@ -29,7 +36,8 @@ const camera = new THREE.PerspectiveCamera(
   200,
 );
 // Test parameters: `?view=lat,lon,distance` sets the start view, `?nodetail`
-// turns off the high-res tiles.
+// turns off the high-res tiles, `?demo` shows example trips (kept in memory
+// only, never saved).
 const params = new URLSearchParams(location.search);
 const [viewLat, viewLon, viewDistance] = (params.get('view') ?? '').split(',').map(Number);
 const startView = Number.isFinite(viewDistance)
@@ -98,7 +106,86 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// --- Travel journal ---
+
+const flight = createFlight(camera, controls);
+const markers = createMarkers();
+scene.add(markers.group);
+
+startJournal().catch((error) => {
+  console.error(error);
+  alert('Deine Reisen konnten nicht geladen werden. Bitte die App neu öffnen.');
+});
+
+async function startJournal() {
+  const db = params.has('demo') ? memoryDatabase(demoData()) : await openDatabase();
+  const journal = await createJournal(db);
+
+  const showPins = () =>
+    markers.setPins(journal.pins().map((pin) => ({ ...pin, color: journal.trip(pin.tripId).color })));
+  journal.onChange(showPins);
+  showPins();
+
+  const panel = createPanel({
+    journal,
+    showTrip(trip) {
+      const pins = journal.pinsOf(trip.id);
+      if (pins.length === 0) return;
+      const view = viewOf(pins);
+      flight.flyTo(view.lat, view.lon, view.distance);
+    },
+    showPin: (pin) => flight.flyTo(pin.lat, pin.lon, 1.5),
+  });
+
+  const pinForm = createPinForm({
+    journal,
+    onPlaceChange: (place) => markers.setPending(place),
+    onSaved: (pin) => panel.openTrip(pin.tripId),
+  });
+
+  const search = createPlaceSearch({
+    onSelect(place) {
+      const [south, north, west, east] = place.bounds;
+      const view = viewOf([{ lat: south, lon: west }, { lat: north, lon: east }]);
+      flight.flyTo(place.lat, place.lon, view.distance);
+      pinForm.open(place);
+    },
+  });
+
+  document.getElementById('ui').append(panel.el, search.el, pinForm.el);
+  onGlobeClick((place) => pinForm.open(place));
+}
+
+// Calls `handler({ lat, lon })` when the globe is clicked, but not at the end
+// of a drag.
+function onGlobeClick(handler) {
+  const canvas = renderer.domElement;
+  const raycaster = new THREE.Raycaster();
+  const sphere = new THREE.Sphere(new THREE.Vector3(), 1);
+  const pointer = new THREE.Vector2();
+  const hit = new THREE.Vector3();
+  let down = null;
+
+  canvas.addEventListener('pointerdown', (event) => {
+    down = event.button === 0 ? { x: event.clientX, y: event.clientY, time: performance.now() } : null;
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    if (!down) return;
+    const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
+    const quick = performance.now() - down.time < 600;
+    down = null;
+    if (moved > 5 || !quick) return;
+    pointer.set(
+      (event.clientX / window.innerWidth) * 2 - 1,
+      -(event.clientY / window.innerHeight) * 2 + 1,
+    );
+    raycaster.setFromCamera(pointer, camera);
+    if (raycaster.ray.intersectSphere(sphere, hit)) handler(vector3ToLatLon(hit));
+  });
+}
+
 renderer.setAnimationLoop(() => {
+  flight.update(performance.now());
   controls.update();
   updateSunMarkerVisibility();
   detail.update(camera);
